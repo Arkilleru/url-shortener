@@ -62,7 +62,7 @@ std::string Shortener::HandleRequestThrow(
 
   const auto& id = request.GetArg("id");
   if (!id.empty()) {
-    std::shared_lock lock(mutex_); 
+    std::shared_lock lock(mutex_);
     auto it = storage_.find(id);
     
     if (it != storage_.end()) {
