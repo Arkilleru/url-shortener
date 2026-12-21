@@ -18,6 +18,8 @@ add_library(${PROJECT_NAME}_objs OBJECT
   src/handlers/shortener.hpp
   src/handlers/shortener.cpp
   src/utils/blacklist.hpp
+  src/utils/url.cpp
+  src/utils/url.hpp
 )
 target_link_libraries(${PROJECT_NAME}_objs PUBLIC userver::core)
 

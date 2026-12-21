@@ -1,8 +1,9 @@
 #pragma once
 
-#include <userver/server/handlers/http_handler_base.hpp>
 #include <unordered_map>
+
 #include <userver/engine/shared_mutex.hpp>
+#include <userver/server/handlers/http_handler_base.hpp>
 
 namespace url_shortener::handlers {
 

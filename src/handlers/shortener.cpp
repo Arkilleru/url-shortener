@@ -1,5 +1,10 @@
 #include "shortener.hpp"
 #include "../utils/blacklist.hpp"
+#include "../utils/url.hpp"
+
+#include <cstddef>
+#include <mutex>
+#include <shared_mutex>
 
 #include <userver/crypto/hash.hpp>
 #include <userver/server/http/http_status.hpp>
@@ -18,27 +23,47 @@ std::string Shortener::HandleRequestThrow(
         return "Error: argument 'url' is required\n";
     }
 
-    if (url_shortener::utils::IsBanned(long_url)) {
+    const auto hostname = url_shortener::utils::ParseHttpHostname(long_url);
+    if (!hostname) {
+      request.SetResponseStatus(userver::server::http::HttpStatus::kBadRequest);
+      return "Error: invalid HTTP or HTTPS URL\n";
+    }
+
+    if (url_shortener::utils::IsBannedHostname(*hostname)) {
       request.SetResponseStatus(userver::server::http::HttpStatus::kForbidden);
       return "Error: this domain is blacklisted!\n";
     }
 
-    std::string id = userver::crypto::hash::Sha256(long_url).substr(0, 6);
+    constexpr std::size_t kInitialIdLength = 6;
+    constexpr std::size_t kIdLengthIncrement = 2;
+    const auto hash = userver::crypto::hash::Sha256(long_url);
+    auto id_length = kInitialIdLength;
 
     {
-      mutex_.lock();
-      storage_[id] = long_url;
-      mutex_.unlock(); 
+      std::unique_lock lock(mutex_);
+      for (; id_length <= hash.size(); id_length += kIdLengthIncrement) {
+        const auto [it, inserted] =
+            storage_.try_emplace(hash.substr(0, id_length), long_url);
+        if (inserted || it->second == long_url) {
+          break;
+        }
+      }
     }
 
-    return "Shortened: http://localhost:8080/v1/shorten?id=" + id + "\n";
+    if (id_length > hash.size()) {
+      request.SetResponseStatus(
+          userver::server::http::HttpStatus::kInternalServerError);
+      return "Error: could not allocate a short ID\n";
+    }
+
+    return "Shortened: http://localhost:8080/v1/shorten?id=" +
+           hash.substr(0, id_length) + "\n";
   }
 
   const auto& id = request.GetArg("id");
   if (!id.empty()) {
-    mutex_.lock_shared();
+    std::shared_lock lock(mutex_);
     auto it = storage_.find(id);
-    mutex_.unlock_shared(); 
     
     if (it != storage_.end()) {
       auto& response = request.GetHttpResponse();

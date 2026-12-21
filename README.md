@@ -1,60 +1,44 @@
-**This repository is for userver v2.8 or older versions. For newer versions of userver please use 
-[userver-create-service](https://userver.tech/de/dab/md_en_2userver_2build_2build.html#autotoc_md177) script.**
-
 # URL Shortener Service
 
-Высокопроизводительный асинхронный сокращатель ссылок на базе фреймворка [userver](https://github.com/userver-framework/userver).
+Сокращатель ссылок на C++20 и [userver](https://github.com/userver-framework/userver).
+Ссылки хранятся в памяти процесса. Конкурентный доступ защищён `userver::engine::SharedMutex`.
+При коллизии префикс SHA-256 удлиняется. Повторная отправка того же URL возвращает прежний ID.
 
+## HTTP API
 
-## Реализованный функционал
-* **Blacklist Filtering:** Быстрая фильтрация вредоносных доменов с использованием **Hash Set** (`std::unordered_set`) — сложность поиска $O(1)$.
-* **Thread-safe Storage:** Хранилище в памяти с использованием `std::shared_mutex` (Read-Write Lock) для обеспечения конкурентного доступа.
-* **HTTP API:** - `POST /v1/shorten` — создание ссылки.
-    - `GET /v1/shorten` — редирект (302 Found).
-* **Testing:** Покрытие базовых сценариев (создание, редирект, черный список) через pytest.
+- `POST /v1/shorten?url=...` возвращает короткую ссылку с кодом `200`. Сервис принимает абсолютные HTTP(S)-адреса длиной до 4096 байт. Некорректный адрес даёт `400`, а домен или поддомен из blacklist даёт `403`. Список проверяется по нормализованному hostname.
+- `GET /v1/shorten?id=...` возвращает `302 Found` с исходным URL в `Location`. Для неизвестного ID сервис возвращает `404`.
 
-## Сборка и запуск
-Сервис построен на базе userver, который стабильно работает на большинстве Linux-дистрибутивов (Ubuntu, Fedora, Debian, Alpine). Хотя основной метод запуска — Docker, возможна локальная сборка на поддерживаемых системах
+## Сборка и тесты в Docker
 
-склонировать репозиторий:
-* ```git clone https://github.com/Arkilleru/url-shortener.git```
-
-
-Параметр PRESET определяет режим сборки: debug (для отладки) или release (для максимальной производительности).
-
-* `make cmake-PRESET` — запустить настройку CMake, обновить параметры и списки исходных файлов.
-
-* `make build-PRESET` — собрать сервис (компиляция).
-
-* `make test-PRESET` — собрать сервис и запустить все тесты.
-
-* `make start-PRESET` — собрать сервис и оставить его запущенным в тестовом окружении.
-
-* `make install-PRESET` — установить собранный проект в директорию PREFIX.
-
-* `make format` — автоматически отформатировать весь исходный код (C++ и Python).
-
-* `make dist-clean` — полная очистка: удалить файлы сборки и кэш CMake.
-
-* `make docker-COMMAND` — запустить любую из вышеперечисленных команд внутри Docker-контейнера (например, make docker-test-debug).
-
-* `make docker-clean-data` — остановить и удалить Docker-контейнеры проекта
-
-## Команды
-
-Для тестирования используйте утилиту `curl` в терминале. Если запуск идёт с использованием докер контейнера, то команды вводятся только в терминале самого контейнера.
-
-### 1. Создание короткой ссылки (POST)
-Отправьте URL, который хотите сократить. В ответ сервис пришлет ID вашей ссылки.
 ```bash
-curl -i -X POST "http://localhost:8080/v1/shorten?url=[https://google.com](https://google.com)"
+git clone --branch develop https://github.com/Arkilleru/url-shortener.git
+cd url-shortener
+make docker-test-debug
 ```
 
-### 2. Переход по ссылке (GET)
-Проверьте редирект (302 Found) на оригинальный сайт.
+Тесты проверяют создание и редирект, коллизии ID, валидацию URL и blacklist.
+
+## Ручная проверка
+
+После сборки запустите сервис из корня репозитория.
+
 ```bash
-curl -i -X GET "http://localhost:8080/v1/shorten?id=ID""
+docker run --rm --cpus 2 -e CPU_LIMIT=2c -p 127.0.0.1:8080:8080 \
+  -v "$PWD:/app:ro" -w /app \
+  ghcr.io/userver-framework/ubuntu-24.04-userver:latest \
+  ./build-debug/url-shortener --config configs/static_config.yaml \
+  --config_vars configs/config_vars.yaml
 ```
+
+В другом терминале создайте ссылку. Для второго запроса подставьте ID из ответа `POST`.
+
+```bash
+curl -i -X POST -G --data-urlencode 'url=https://example.com/path?x=1&y=2' \
+  http://localhost:8080/v1/shorten
+curl -i 'http://localhost:8080/v1/shorten?id=ID'
+```
+
 ## License
 
 The original template is distributed under the [Apache-2.0 License](https://github.com/userver-framework/userver/blob/develop/LICENSE)
