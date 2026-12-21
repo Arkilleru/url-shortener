@@ -45,6 +45,7 @@ dist-clean:
 	rm -rf tests/__pycache__/
 	rm -rf tests/.pytest_cache/
 	rm -rf .ccache
+	rm -rf .uv-cache
 	rm -rf .vscode/.cache
 	rm -rf .vscode/compile_commands.json
 
@@ -74,5 +75,6 @@ $(addprefix docker-cmake-, $(PRESETS)) $(addprefix docker-build-, $(PRESETS)) $(
 		-w $$PWD \
 		$(DOCKER_IMAGE) \
 		env CCACHE_DIR=$$PWD/.ccache \
-		    HOME=$$HOME \
+		    UV_CACHE_DIR=$$PWD/.uv-cache \
+		    HOME=$$PWD \
 		    $$PWD/run_as_user.sh $(shell id -u) $(shell id -g) make $*

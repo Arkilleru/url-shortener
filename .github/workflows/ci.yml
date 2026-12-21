@@ -29,12 +29,12 @@ jobs:
         runs-on: ${{matrix.os}}
 
         steps:
-          - uses: actions/checkout@v4
+          - uses: actions/checkout@v7
             with:
                 submodules: true
 
           - name: Reuse ccache directory
-            uses: actions/cache@v4
+            uses: actions/cache@v6
             with:
                 path: ~/.cache/ccache
                 key: '${{matrix.os}} ${{matrix.info}} ccache-dir ${{github.ref}} run-${{github.run_number}}'
