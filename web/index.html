@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Сократить ссылку</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <div class="mark" aria-hidden="true"><span></span></div>
+    <h1>Сократить ссылку</h1>
+
+    <form id="shorten-form" action="/v1/shorten" method="post" novalidate>
+      <label for="long-url">Длинная ссылка</label>
+      <div class="form-row">
+        <input id="long-url" name="url" type="url" placeholder="https://example.com/…"
+               required autocomplete="url" spellcheck="false" aria-describedby="form-error">
+        <button id="shorten-button" type="submit">Сократить</button>
+      </div>
+      <p class="error" id="form-error" role="alert"></p>
+    </form>
+
+    <section class="result" id="result" aria-labelledby="result-label" hidden>
+      <p class="result-label" id="result-label">Короткая ссылка</p>
+      <div class="result-row">
+        <a id="short-link"></a>
+        <button class="copy" id="copy-button" type="button">Копировать</button>
+      </div>
+    </section>
+    <p class="status" id="status" role="status"></p>
+    <noscript><p>Чтобы сократить ссылку, включите JavaScript.</p></noscript>
+  </main>
+</body>
+</html>

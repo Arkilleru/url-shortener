@@ -1,7 +1,7 @@
 # URL Shortener Service
 
 Сокращатель ссылок на C++20 и [userver](https://github.com/userver-framework/userver).
-Ссылки хранятся в памяти процесса. Конкурентный доступ защищён `userver::engine::SharedMutex`.
+Ссылки хранятся в PostgreSQL 16. Первичный ключ по короткому ID предотвращает перезапись при конкурентных запросах.
 При коллизии префикс SHA-256 удлиняется. Повторная отправка того же URL возвращает прежний ID.
 
 ## HTTP API
@@ -17,26 +17,33 @@ cd url-shortener
 make docker-test-debug
 ```
 
-Тесты проверяют создание и редирект, коллизии ID, валидацию URL и blacklist.
+Тесты поднимают отдельный PostgreSQL и применяют тот же SQL, что и при запуске сервиса. В `tests/` сценарии разделены на редиректы, коллизии, валидацию и blacklist.
 
 ## Ручная проверка
 
-После сборки запустите сервис из корня репозитория.
+После сборки запустите Compose из корня репозитория.
 
 ```bash
-docker run --rm --cpus 2 -e CPU_LIMIT=2c -p 127.0.0.1:8080:8080 \
-  -v "$PWD:/app:ro" -w /app \
-  ghcr.io/userver-framework/ubuntu-24.04-userver:latest \
-  ./build-debug/url-shortener --config configs/static_config.yaml \
-  --config_vars configs/config_vars.yaml
+docker compose up -d
 ```
 
-В другом терминале создайте ссылку. Для второго запроса подставьте ID из ответа `POST`.
+Compose ждёт готовности PostgreSQL, применяет `migrations/shortener/001_create_short_links.sql` и запускает приложение на `localhost:8080`. Подключение настраивается через `URL_SHORTENER_DB_DSN`, а данные хранятся в томе `postgres-data`.
+
+Откройте [http://localhost:8080](http://localhost:8080), вставьте URL и нажмите «Сократить». Готовую ссылку можно открыть или скопировать.
+
+Для проверки API через терминал создайте ссылку и подставьте ID из ответа `POST` во второй запрос.
 
 ```bash
 curl -i -X POST -G --data-urlencode 'url=https://example.com/path?x=1&y=2' \
   http://localhost:8080/v1/shorten
 curl -i 'http://localhost:8080/v1/shorten?id=ID'
+```
+
+Чтобы проверить сохранность ссылки, перезапустите контейнеры и повторите `GET` с тем же ID.
+
+```bash
+docker compose down
+docker compose up -d
 ```
 
 ## License

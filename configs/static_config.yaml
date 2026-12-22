@@ -1,47 +1,44 @@
 components_manager:
     coro_pool:
         stack_usage_monitor_enabled: false
-    task_processors:                  # Task processor is an executor for coroutine tasks
+    task_processors:
 
-        main-task-processor:          # Make a task processor for CPU-bound coroutine tasks.
-            worker_threads: $worker-threads         # Process tasks in 4 threads.
+        main-task-processor:
+            worker_threads: $worker-threads
 
-        fs-task-processor:            # Make a separate task processor for filesystem bound tasks.
+        fs-task-processor:
             worker_threads: $worker-fs-threads
 
     default_task_processor: main-task-processor
 
-    components:                       # Configuring components that were registered via component_list
+    components:
         server:
-            listener:                 # configuring the main listening socket...
-                port: 8080   # ...to listen on this port and...
-                address: 0.0.0.0     
-                task_processor: main-task-processor    # ...process incoming requests on this task processor.
+            listener:
+                port: 8080
+                address: 0.0.0.0
+                task_processor: main-task-processor
         logging:
             fs-task-processor: fs-task-processor
             loggers:
                 default:
                     file_path: '@stderr'
                     level: $logger-level
-                    overflow_behavior: discard  # Drop logs if the system is too busy to write them down.
+                    overflow_behavior: discard
 
-        # Dynamic config options. Cache is disabled, updates are disabled.
         dynamic-config:
-            # For most of userver dynamic configs, defaults are used, some are overridden here.
-            # See userver "dynamic config" docs for what configs exist.
             defaults:
                 HTTP_CLIENT_CONNECTION_POOL_SIZE: 1000
 
         testsuite-support: {}
 
         congestion-control:
-        
+
         http-client-middleware-pipeline:
             middlewares: {}
 
         http-client:
            core-component: http-client-core
-           
+
         http-client-core:
             fs-task-processor: fs-task-processor
             threads: 2
@@ -50,6 +47,12 @@ components_manager:
 
         dns-client:
             fs-task-processor: fs-task-processor
+
+        shortener-database:
+            dbconnection: $postgres-dsn
+            dbconnection#env: URL_SHORTENER_DB_DSN
+            blocking_task_processor: fs-task-processor
+            dns_resolver: async
 
         tests-control:
             load-enabled: $is_testing
@@ -63,7 +66,17 @@ components_manager:
             throttling_enabled: false
             url_trailing_slash: strict-match
 
-        handler-url-shortener:                    # Finally! Our handler.
-            path: /v1/shorten                  # Registering handler by URL '/hello'.
-            method: GET,POST              # It will only reply to GET (HEAD) and POST requests.
-            task_processor: main-task-processor  # Run it on CPU bound task processor
+        handler-home-page:
+            path: /
+            method: GET
+            task_processor: main-task-processor
+
+        handler-web-assets:
+            path: /assets/{filename}
+            method: GET
+            task_processor: main-task-processor
+
+        handler-url-shortener:
+            path: /v1/shorten
+            method: GET,POST
+            task_processor: main-task-processor
