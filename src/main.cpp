@@ -8,7 +8,9 @@
 #include <userver/clients/http/middlewares/pipeline_component.hpp>
 #include <userver/clients/http/component_core.hpp>
 #include <userver/clients/http/component.hpp>
+#include <userver/storages/postgres/component.hpp>
 
+#include "handlers/home_page.hpp"
 #include "handlers/shortener.hpp"
 
 int main(int argc, char** argv) {
@@ -22,6 +24,9 @@ int main(int argc, char** argv) {
           .Append<userver::components::TestsuiteSupport>()
           .Append<userver::server::handlers::TestsControl>()
           .Append<userver::congestion_control::Component>()
+          .Append<userver::components::Postgres>(url_shortener::storage::kDatabaseComponent)
+          .Append<url_shortener::handlers::HomePage>()
+          .Append<url_shortener::handlers::WebAssets>()
           .Append<url_shortener::handlers::Shortener>();
 
   return userver::utils::DaemonMain(argc, argv, component_list);

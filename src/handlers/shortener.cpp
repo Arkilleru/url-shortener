@@ -3,13 +3,19 @@
 #include "../utils/url.hpp"
 
 #include <cstddef>
-#include <mutex>
-#include <shared_mutex>
 
+#include <userver/components/component.hpp>
 #include <userver/crypto/hash.hpp>
 #include <userver/server/http/http_status.hpp>
+#include <userver/storages/postgres/component.hpp>
 
 namespace url_shortener::handlers {
+
+Shortener::Shortener(const userver::components::ComponentConfig& config,
+                     const userver::components::ComponentContext& context)
+    : HttpHandlerBase(config, context),
+      links_(context.FindComponent<userver::components::Postgres>(
+                        storage::kDatabaseComponent).GetCluster()) {}
 
 std::string Shortener::HandleRequestThrow(
     const userver::server::http::HttpRequest& request,
@@ -37,41 +43,28 @@ std::string Shortener::HandleRequestThrow(
     constexpr std::size_t kInitialIdLength = 6;
     constexpr std::size_t kIdLengthIncrement = 2;
     const auto hash = userver::crypto::hash::Sha256(long_url);
-    auto id_length = kInitialIdLength;
-
-    {
-      std::unique_lock lock(mutex_);
-      for (; id_length <= hash.size(); id_length += kIdLengthIncrement) {
-        const auto [it, inserted] =
-            storage_.try_emplace(hash.substr(0, id_length), long_url);
-        if (inserted || it->second == long_url) {
-          break;
-        }
+    for (auto id_length = kInitialIdLength; id_length <= hash.size();
+         id_length += kIdLengthIncrement) {
+      const auto id = hash.substr(0, id_length);
+      if (links_.TryReserve(id, long_url)) {
+        return "Shortened: http://localhost:8080/v1/shorten?id=" + id + "\n";
       }
     }
 
-    if (id_length > hash.size()) {
-      request.SetResponseStatus(
-          userver::server::http::HttpStatus::kInternalServerError);
-      return "Error: could not allocate a short ID\n";
-    }
-
-    return "Shortened: http://localhost:8080/v1/shorten?id=" +
-           hash.substr(0, id_length) + "\n";
+    request.SetResponseStatus(
+        userver::server::http::HttpStatus::kInternalServerError);
+    return "Error: could not allocate a short ID\n";
   }
 
   const auto& id = request.GetArg("id");
   if (!id.empty()) {
-    std::shared_lock lock(mutex_);
-    auto it = storage_.find(id);
-    
-    if (it != storage_.end()) {
+    if (const auto url = links_.Find(id)) {
       auto& response = request.GetHttpResponse();
       response.SetStatus(userver::server::http::HttpStatus::kFound);
-      response.SetHeader(std::string{"Location"}, it->second);
+      response.SetHeader(std::string{"Location"}, *url);
       return "";
     }
-    
+
     request.SetResponseStatus(userver::server::http::HttpStatus::kNotFound);
     return "Error: ID not found\n";
   }
